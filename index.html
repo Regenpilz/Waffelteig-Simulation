@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Waffelteig-Simulator</title>
+<style>
+:root{font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#20242a;background:#f3f5f7}
+*{box-sizing:border-box}body{margin:0}.app{max-width:1280px;margin:auto;padding:22px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:18px}
+h1{font-size:clamp(22px,3vw,30px);margin:0 0 4px}.sub{color:#667085;font-size:14px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:16px;align-items:start}
+.panel{background:white;border:1px solid #e1e5ea;border-radius:14px;padding:16px;box-shadow:0 2px 8px #172b4d08}
+.stage-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+.stage-head strong{font-size:15px}.stage-wrap{background:#e9edf0;border-radius:10px;padding:10px;overflow:hidden}
+canvas{display:block;width:100%;height:auto;touch-action:none;cursor:crosshair}
+.legend{display:flex;gap:16px;flex-wrap:wrap;color:#667085;font-size:12px;margin-top:10px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.controls{display:flex;flex-direction:column;gap:15px}.group{border-bottom:1px solid #edf0f2;padding-bottom:14px}.group:last-child{border:0;padding:0}
+h2{font-size:15px;margin:0 0 12px}.field{display:flex;justify-content:space-between;gap:10px;align-items:center;margin:9px 0;font-size:13px;color:#475467}
+input[type=number]{width:92px;padding:7px 8px;border:1px solid #d0d5dd;border-radius:7px;font:inherit;color:#20242a}
+input[type=range]{width:100%;accent-color:#b77935}
+.range-head{display:flex;justify-content:space-between;align-items:center;font-size:13px;margin:10px 0 4px;color:#475467}
+button{border:1px solid #d0d5dd;background:white;border-radius:8px;padding:9px 12px;font-weight:600;cursor:pointer;color:#344054}
+button:hover{background:#f8fafc}button.primary{background:#9a5d22;color:white;border-color:#9a5d22}button.danger{color:#b42318}
+.actions{display:flex;gap:8px;flex-wrap:wrap}.actions button{flex:1}
+.stat{background:#f8f6f2;border-radius:9px;padding:10px;margin-top:8px}.stat small{display:block;color:#667085;font-size:11px}.stat b{font-size:19px}
+.note{font-size:12px;line-height:1.5;color:#667085}.selected-title{font-weight:700;font-size:13px;margin-bottom:8px}
+.check{display:flex;align-items:center;gap:8px;font-size:13px;color:#475467;margin-top:10px}
+@media(max-width:850px){.layout{grid-template-columns:1fr}.app{padding:14px}.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+ <div><h1>Waffelteig-Simulator</h1><div class="sub">Dosierpunkte platzieren · Schließen simulieren · Teigkontur untersuchen</div></div>
+ <button id="reset">Zurücksetzen</button>
+</header>
+<div class="layout">
+ <section class="panel">
+  <div class="stage-head"><strong>Draufsicht der rechteckigen Waffelplatte</strong><span class="sub" id="plateLabel">250 × 180 mm</span></div>
+  <div class="stage-wrap"><canvas id="view" width="1000" height="720" aria-label="Interaktive Simulation der Teigverteilung"></canvas></div>
+  <div class="legend">
+   <span><i class="dot" style="background:#e7ad61"></i>Teigfläche</span>
+   <span><i class="dot" style="background:#9a5d22"></i>Ausgewählter Dosierpunkt</span><span><i class="dot" style="background:#7b8794"></i>Gestrichelter Kreis: vor dem Schließen</span><span><i class="dot" style="background:#9a5d22"></i>Griff: Volumen ändern</span>
+   <span><i class="dot" style="background:#344054"></i>Resultierende Außenkontur</span>
+  </div>
+  <p class="note">Im Kreisinneren ziehen: Dosierpunkt verschieben. Am gestrichelten Kreisrand ziehen: Volumen ändern. Mit zwei Fingern auseinander-/zusammenziehen: Volumen ändern. Mit dem Mausrad über einem Dosierpunkt lässt sich das Volumen ebenfalls einstellen. Die Kontur wird laufend aktualisiert.</p>
+ </section>
+ <aside class="panel controls">
+  <div class="group">
+   <h2>Waffelplatte</h2>
+   <div class="field"><label for="plateW">Breite (mm)</label><input id="plateW" type="number" min="50" max="600" value="250"></div>
+   <div class="field"><label for="plateH">Höhe (mm)</label><input id="plateH" type="number" min="50" max="600" value="180"></div>
+   <div class="field"><label for="startH">Teighöhe vor Schließen (mm)</label><input id="startH" type="number" min="1" max="30" step=".5" value="10"></div>
+  </div>
+  <div class="group">
+   <h2>Simulation</h2>
+   <div class="range-head"><label for="close">Endhöhe / Plattenabstand</label><b id="closeVal">5,0 mm</b></div>
+   <input id="close" type="range" min="2" max="10" step=".1" value="5">
+   <div class="range-head"><span>Offen</span><span>Geschlossen</span></div>
+   <div class="stat"><small>Vergrößerungsfaktor des Durchmessers</small><b id="scaleVal">1,41×</b></div>
+   <p class="note">Volumenerhaltung: Überlappungen werden durch zusätzliche Ausbreitung der Teigflecken ausgeglichen. Die resultierende Fläche entspricht näherungsweise der Summe aller Volumina geteilt durch die Endhöhe.</p>
+  </div>
+  <div class="group">
+   <h2>Dosierpunkte</h2>
+   <div class="actions"><button class="primary" id="add">+ Dosierpunkt</button><button id="delete" class="danger">Auswahl löschen</button></div>
+   <div id="selection" style="margin-top:13px">
+    <div class="selected-title">Kein Punkt ausgewählt</div>
+    <p class="note">Wähle einen Dosierpunkt in der Zeichnung aus.</p>
+   </div>
+  </div>
+  <div class="group">
+   <h2>Ergebnis</h2>
+   <div class="stat"><small>Gesamtes dosiertes Volumen</small><b id="total">60,0 ml</b></div>
+   <div class="stat"><small>Anzahl Dosierpunkte</small><b id="count">5</b></div><p class="note">Lokales Pressflussmodell: Jede Rasterzelle kann bis zur eingestellten Endhöhe Teig aufnehmen. Überschüssiger Teig wird iterativ an direkte Nachbarzellen weitergegeben. Überlagerte Dosierungen addieren ihre Volumina und erzeugen dadurch eine größere gemeinsame Ausbreitung. Gestrichelte Kreise zeigen die ursprünglichen Dosierflächen.</p>
+   <label class="check"><input type="checkbox" id="showCenters" checked> Dosierzentren anzeigen</label>
+  </div>
+  <div class="group">
+   <div class="actions"><button id="export">Projekt exportieren</button><button id="import">Projekt importieren</button></div>
+   <input type="file" id="file" accept="application/json" hidden>
+  </div>
+ </aside>
+</div>
+</div>
+<script>
+(()=>{
+const canvas=document.getElementById('view'),ctx=canvas.getContext('2d');
+const $=id=>document.getElementById(id);
+let plateW=250,plateH=180,startH=10,endH=5,selected=0,dragging=null;
+let blobs=[
+ {x:62,y:90,v:12},{x:125,y:90,v:14},{x:188,y:90,v:10}
+];
+const fmt=n=>n.toLocaleString('de-DE',{maximumFractionDigits:1});
+function scale(){return Math.sqrt(startH/endH)}
+function initialRadius(b){return Math.sqrt((b.v*1000/startH)/Math.PI)}
+// A coarse 2-D height field represents the combined batter deposits.
+// Neighboring deposits add mass in shared cells. Diffusion then moves material
+// from crowded cells toward adjacent lower-pressure cells, conserving total mass.
+// The final footprint is selected to match total volume / final plate gap.
+function simulateFlow(){
+ const step=2, nx=Math.ceil(plateW/step), ny=Math.ceil(plateH/step), n=nx*ny;
+ let h=new Float32Array(n), next=new Float32Array(n);
+ const cell=step*step;
+ // Deposit each dose as its own conserved volume. When circles overlap,
+ // their local heights add instead of one circle masking another.
+ for(const b of blobs){
+  const r=initialRadius(b), x0=Math.max(0,Math.floor((b.x-r)/step)),x1=Math.min(nx-1,Math.ceil((b.x+r)/step));
+  const y0=Math.max(0,Math.floor((b.y-r)/step)),y1=Math.min(ny-1,Math.ceil((b.y+r)/step));
+  const cells=[];
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+   const px=(x+.5)*step,py=(y+.5)*step;
+   if((px-b.x)**2+(py-b.y)**2<=r*r)cells.push(y*nx+x);
+  }
+  if(cells.length){
+   const addedHeight=(b.v*1000)/(cells.length*cell);
+   for(const i of cells)h[i]+=addedHeight;
+  }
+ }
+ // Squeeze flow with a conservative local relaxation.
+ // Each raster cell may hold up to the final plate-gap height. Any excess
+ // is passed to its immediate neighbors. Transfers are pairwise and internal,
+ // so no batter is created or discarded during the simulation.
+ const alpha=.38;
+ const maxIterations=1400;
+ for(let k=0;k<maxIterations;k++){
+  next.set(h);
+  let excessTotal=0;
+  for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){
+   const i=y*nx+x, excess=Math.max(0,h[i]-endH);
+   if(excess<.0005)continue;
+   excessTotal+=excess;
+   const neighbors=[];
+   if(x>0)neighbors.push(i-1);if(x<nx-1)neighbors.push(i+1);
+   if(y>0)neighbors.push(i-nx);if(y<ny-1)neighbors.push(i+nx);
+   if(!neighbors.length)continue;
+   const moved=excess*alpha, share=moved/neighbors.length;
+   next[i]-=moved;
+   for(const j of neighbors)next[j]+=share;
+  }
+  const tmp=h;h=next;next=tmp;
+  if(excessTotal<.01)break;
+ }
+ // Threshold only determines the visible edge; it does not change the
+ // conserved height field or redistribute volume between separate deposits.
+ const active=new Uint8Array(n);
+ const contourHeight=Math.max(.12,endH*.72);
+ for(let i=0;i<n;i++)active[i]=h[i]>=contourHeight?1:0;
+ return {step,nx,ny,active};
+}
+function geometry(){
+ const pad=48, s=Math.min((canvas.width-2*pad)/plateW,(canvas.height-2*pad)/plateH);
+ return {padX:(canvas.width-plateW*s)/2,padY:(canvas.height-plateH*s)/2,s};
+}
+function draw(){
+ const g=geometry(),{padX,padY,s}=g,flow=simulateFlow();
+ ctx.clearRect(0,0,canvas.width,canvas.height);
+ ctx.fillStyle='#e9edf0';ctx.fillRect(0,0,canvas.width,canvas.height);
+ ctx.fillStyle='#f8f6f0';ctx.strokeStyle='#737b84';ctx.lineWidth=3;
+ ctx.fillRect(padX,padY,plateW*s,plateH*s);ctx.strokeRect(padX,padY,plateW*s,plateH*s);
+ const {step,nx,ny,active}=flow;
+ const mask=document.createElement('canvas');mask.width=nx;mask.height=ny;
+ const m=mask.getContext('2d'),img=m.createImageData(nx,ny);
+ for(let i=0;i<active.length;i++)if(active[i]){const j=i*4;img.data[j]=255;img.data[j+1]=255;img.data[j+2]=255;img.data[j+3]=255}
+ m.putImageData(img,0,0);
+ ctx.save();ctx.beginPath();ctx.rect(padX,padY,plateW*s,plateH*s);ctx.clip();
+ ctx.globalAlpha=.82;ctx.fillStyle='#e7ad61';
+ ctx.drawImage(mask,padX,padY,nx*step*s,ny*step*s);
+ ctx.restore();
+ // Draw the external boundary of the simulated footprint.
+ ctx.beginPath();ctx.strokeStyle='#344054';ctx.lineWidth=2.2;
+ for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){
+  const i=y*nx+x;if(!active[i])continue;
+  const x1=padX+x*step*s,y1=padY+y*step*s,x2=x1+step*s,y2=y1+step*s;
+  if(y===0||!active[i-nx]){ctx.moveTo(x1,y1);ctx.lineTo(x2,y1)}
+  if(y===ny-1||!active[i+nx]){ctx.moveTo(x1,y2);ctx.lineTo(x2,y2)}
+  if(x===0||!active[i-1]){ctx.moveTo(x1,y1);ctx.lineTo(x1,y2)}
+  if(x===nx-1||!active[i+1]){ctx.moveTo(x2,y1);ctx.lineTo(x2,y2)}
+ }
+ ctx.stroke();
+ // Dashed circles show each original deposit footprint before the plates close.
+ blobs.forEach((b,i)=>{
+  const x=padX+b.x*s,y=padY+b.y*s,r=initialRadius(b)*s;
+  ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);
+  ctx.strokeStyle=i===selected?'#9a5d22':'#7b8794';ctx.lineWidth=i===selected?2.5:1.6;
+  ctx.setLineDash([7,5]);ctx.stroke();ctx.setLineDash([]);
+  const hx=x+r*.707,hy=y-r*.707;
+  ctx.beginPath();ctx.arc(hx,hy,6,0,Math.PI*2);ctx.fillStyle=i===selected?'#9a5d22':'#7b8794';ctx.fill();
+  ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.stroke();
+  if($('showCenters').checked){
+   ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);ctx.fillStyle=i===selected?'#7b3f12':'#fff';ctx.fill();
+   ctx.lineWidth=2;ctx.strokeStyle=i===selected?'#7b3f12':'#8c642f';ctx.stroke();
+  }
+ });
+ ctx.fillStyle='#667085';ctx.font='16px system-ui';ctx.textAlign='center';
+ ctx.fillText(`${plateW} mm`,canvas.width/2,canvas.height-12);
+ ctx.save();ctx.translate(18,canvas.height/2);ctx.rotate(-Math.PI/2);ctx.fillText(`${plateH} mm`,0,0);ctx.restore();
+ updatePanel();
+}
+function updatePanel(){
+ $('plateLabel').textContent=`${plateW} × ${plateH} mm`;
+ $('closeVal').textContent=`${fmt(endH)} mm`;
+ $('scaleVal').textContent=`${fmt(scale())}×`;
+ $('total').textContent=`${fmt(blobs.reduce((a,b)=>a+b.v,0))} ml`;
+ $('count').textContent=blobs.length;
+ const el=$('selection');
+ if(!blobs.length||selected<0||selected>=blobs.length){el.innerHTML='<div class="selected-title">Kein Punkt ausgewählt</div><p class="note">Füge einen Dosierpunkt hinzu oder wähle einen Punkt in der Zeichnung aus.</p>';return}
+ const b=blobs[selected];
+ el.innerHTML=`<div class="selected-title">Dosierpunkt ${selected+1}</div>
+ <div class="field"><label for="vol">Volumen (ml)</label><input id="vol" type="number" min=".1" max="500" step=".1" value="${b.v}"></div>
+ <div class="range-head"><label for="volRange">Volumen einstellen</label><b>${fmt(b.v)} ml</b></div>
+ <input id="volRange" type="range" min=".5" max="60" step=".5" value="${Math.min(60,b.v)}">
+ <div class="field"><label for="posX">X-Position (mm)</label><input id="posX" type="number" min="0" max="${plateW}" step=".5" value="${fmt(b.x)}"></div>
+ <div class="field"><label for="posY">Y-Position (mm)</label><input id="posY" type="number" min="0" max="${plateH}" step=".5" value="${fmt(b.y)}"></div>`;
+ $('vol').addEventListener('change',e=>{b.v=clamp(+e.target.value,.1,500);draw()});
+ $('volRange').addEventListener('input',e=>{b.v=+e.target.value;draw()});
+ $('posX').addEventListener('change',e=>{b.x=clamp(+e.target.value,0,plateW);draw()});
+ $('posY').addEventListener('change',e=>{b.y=clamp(+e.target.value,0,plateH);draw()});
+}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
+function canvasPoint(e){const r=canvas.getBoundingClientRect();return{x:(e.clientX-r.left)*canvas.width/r.width,y:(e.clientY-r.top)*canvas.height/r.height}}
+function nearest(p){
+ const g=geometry();let best=-1,dist=Infinity;
+ blobs.forEach((b,i)=>{
+  const d=Math.hypot(p.x-(g.padX+b.x*g.s),p.y-(g.padY+b.y*g.s));
+  const hit=Math.max(24,initialRadius(b)*g.s+14);
+  if(d<hit&&d<dist){best=i;dist=d}
+ });
+ return best;
+}
+const activePointers=new Map();
+let gesture=null;
+function pointerDistance(){const pts=[...activePointers.values()];return pts.length>=2?Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y):0}
+canvas.addEventListener('pointerdown',e=>{
+ const p=canvasPoint(e);
+ activePointers.set(e.pointerId,p);
+ canvas.setPointerCapture(e.pointerId);
+ if(activePointers.size===1){
+  const i=nearest(p);
+  if(i>=0){
+   selected=i;
+   const g=geometry(),b=blobs[i],cx=g.padX+b.x*g.s,cy=g.padY+b.y*g.s;
+   const d=Math.hypot(p.x-cx,p.y-cy),r=initialRadius(b)*g.s;
+   // Grab near the center to move; grab the circumference to resize.
+   gesture={type:d>Math.max(14,r*.62)?'resize':'move',index:i,last:p};
+   draw();
+  } else gesture=null;
+ } else if(activePointers.size===2 && selected>=0 && blobs[selected]){
+  gesture={type:'pinch',index:selected,startDistance:Math.max(1,pointerDistance()),startVolume:blobs[selected].v};
+ }
+});
+canvas.addEventListener('pointermove',e=>{
+ if(!activePointers.has(e.pointerId))return;
+ activePointers.set(e.pointerId,canvasPoint(e));
+ if(!gesture)return;
+ const b=blobs[gesture.index];if(!b)return;
+ if(gesture.type==='pinch'&&activePointers.size>=2){
+  const ratio=pointerDistance()/gesture.startDistance;
+  b.v=clamp(gesture.startVolume*ratio*ratio,.1,500);
+  draw();
+ }else if(gesture.type==='move'&&activePointers.size===1){
+  const p=activePointers.get(e.pointerId),g=geometry();
+  b.x=clamp((p.x-g.padX)/g.s,0,plateW);
+  b.y=clamp((p.y-g.padY)/g.s,0,plateH);
+  draw();
+ }else if(gesture.type==='resize'&&activePointers.size===1){
+  const p=activePointers.get(e.pointerId),g=geometry();
+  const cx=g.padX+b.x*g.s,cy=g.padY+b.y*g.s;
+  const r=Math.max(2,Math.hypot(p.x-cx,p.y-cy)/g.s);
+  b.v=clamp(Math.PI*r*r*startH/1000,.1,500);
+  draw();
+ }
+});
+function endPointer(e){
+ activePointers.delete(e.pointerId);
+ if(activePointers.size===0)gesture=null;
+ else if(activePointers.size===1 && gesture?.type==='pinch'){
+  const [id,p]=[...activePointers.entries()][0];
+  gesture={type:'move',index:selected,last:p};
+ }
+}
+canvas.addEventListener('pointerup',endPointer);
+canvas.addEventListener('pointercancel',endPointer);
+canvas.addEventListener('wheel',e=>{
+ const p=canvasPoint(e),i=nearest(p);
+ if(i>=0){selected=i;const factor=e.deltaY<0?1.08:1/1.08;blobs[i].v=clamp(blobs[i].v*factor,.1,500);e.preventDefault();draw()}
+},{passive:false});
+
+$('add').onclick=()=>{blobs.push({x:plateW/2,y:plateH/2,v:10});selected=blobs.length-1;draw()};
+$('delete').onclick=()=>{if(selected>=0&&selected<blobs.length){blobs.splice(selected,1);selected=Math.min(selected,blobs.length-1);draw()}};
+$('close').oninput=e=>{endH=+e.target.value;draw()};
+$('plateW').onchange=e=>{plateW=clamp(+e.target.value,50,600);e.target.value=plateW;blobs.forEach(b=>b.x=clamp(b.x,0,plateW));draw()};
+$('plateH').onchange=e=>{plateH=clamp(+e.target.value,50,600);e.target.value=plateH;blobs.forEach(b=>b.y=clamp(b.y,0,plateH));draw()};
+$('startH').onchange=e=>{startH=clamp(+e.target.value,1,30);e.target.value=startH;draw()};
+$('showCenters').onchange=draw;
+$('reset').onclick=()=>{plateW=250;plateH=180;startH=10;endH=5;blobs=[{x:62,y:90,v:12},{x:125,y:90,v:14},{x:188,y:90,v:10}];selected=0;$('plateW').value=250;$('plateH').value=180;$('startH').value=10;$('close').value=5;draw()};
+$('export').onclick=()=>{const data={version:1,plateW,plateH,startH,endH,blobs};const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.download='waffelteig-projekt.json';a.click();URL.revokeObjectURL(a.href)};
+$('import').onclick=()=>$('file').click();
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());plateW=clamp(+d.plateW,50,600);plateH=clamp(+d.plateH,50,600);startH=clamp(+d.startH,1,30);endH=clamp(+d.endH,2,10);blobs=(d.blobs||[]).map(b=>({x:clamp(+b.x,0,plateW),y:clamp(+b.y,0,plateH),v:clamp(+b.v,.1,500)}));selected=blobs.length?0:-1;$('plateW').value=plateW;$('plateH').value=plateH;$('startH').value=startH;$('close').value=endH;draw()}catch(err){alert('Die Projektdatei konnte nicht gelesen werden.')}e.target.value=''};
+draw();
+})();
+</script>
+</body>
+</html>
